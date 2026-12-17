@@ -2,6 +2,9 @@
 
 #include "PluginProcessor.h"
 
+#include <memory>
+#include <vector>
+
 namespace mb
 {
 

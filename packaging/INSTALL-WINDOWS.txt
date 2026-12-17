@@ -1,0 +1,13 @@
+ModBank for Windows (x64)
+
+Copy the ModBank.vst3 folder into:
+
+    C:\Program Files\Common Files\VST3\
+
+That folder is shared by VST3 plugins. Copying there usually asks for administrator permission.
+
+Then rescan plugins in your DAW. ModBank is an effect; the manufacturer name is Relyea.
+
+If this zip includes ModBank.exe, that is the standalone app. It has the same panel as the plugin.
+
+ModBank is not affiliated with, endorsed by, or sponsored by Sherman or Herman Gillis.

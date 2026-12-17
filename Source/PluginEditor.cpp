@@ -2,6 +2,7 @@
 #include "Dsp/Presets.h"
 #include "Dsp/Spec.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace mb
