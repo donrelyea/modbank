@@ -51,10 +51,13 @@ jobs:
             "$FIND" pluginval build \( -name 'pluginval.exe' -o -name 'ModBank.vst3' \) -print >&2 || true
             exit 1
           fi
-          echo "pluginval binary: $BIN"
-          echo "Validating $PLUGIN"
-          WIN_PLUGIN="$(/usr/bin/cygpath -w "$PLUGIN")"
-          (cd "$(dirname "$BIN")" && ./pluginval.exe --strictness-level 5 --skip-gui-tests --validate-in-process --timeout-ms 240000 "$WIN_PLUGIN")
+          # cygpath -w keeps a relative path relative. pluginval then resolves it
+          # from its own directory and misses the bundle. -wa is absolute.
+          WIN_BIN="$(/usr/bin/cygpath -wa "$BIN")"
+          WIN_PLUGIN="$(/usr/bin/cygpath -wa "$PLUGIN")"
+          echo "pluginval binary: $WIN_BIN"
+          echo "Validating $WIN_PLUGIN"
+          "$WIN_BIN" --strictness-level 5 --skip-gui-tests --validate-in-process --timeout-ms 240000 "$WIN_PLUGIN"
 
       - name: Stage bundles
         run: |
