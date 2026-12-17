@@ -16,7 +16,7 @@ add_library(modbank_engine STATIC
 target_include_directories(modbank_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/Source)
 target_compile_features(modbank_engine PUBLIC cxx_std_17)
 if(MSVC)
-    target_compile_options(modbank_engine PRIVATE /W4)
+    target_compile_options(modbank_engine PRIVATE /W4 /utf-8)
 else()
     target_compile_options(modbank_engine PRIVATE -Wall -Wextra -Wno-unused-parameter)
 endif()

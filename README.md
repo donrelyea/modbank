@@ -4,7 +4,7 @@ ModBank is a dual multimode filter effect for Reason. It is inspired by the Sher
 
 Not affiliated with, endorsed by, or sponsored by Sherman or Herman Gillis. Sherman and Filterbank are names of their respective owner.
 
-It is a universal macOS plugin (VST3, Audio Unit, and a standalone app): two resonant 12 dB filters, an input drive, parallel-to-serial routing, a harmonic gearbox, an envelope follower, an ADSR, an output AR, an LFO that runs up into audio rate, FM and AM, and audio or MIDI tracking. The panel is labeled **ModBank**. The name in the host is ModBank.
+It is a universal macOS plugin (VST3, Audio Unit, and a standalone app) and a Windows x64 plugin (VST3 and a standalone app): two resonant 12 dB filters, an input drive, parallel-to-serial routing, a harmonic gearbox, an envelope follower, an ADSR, an output AR, an LFO that runs up into audio rate, FM and AM, and audio or MIDI tracking. The panel is labeled **ModBank**. The name in the host is ModBank.
 
 The program is free software under the GNU Affero General Public License v3. The full text is in [LICENSE](LICENSE). JUCE is used under that same AGPLv3 option. Notes on that, and on the synthesized demos, are in [LICENSES.md](LICENSES.md). A hardware summary is in [docs/HARDWARE_NOTES.md](docs/HARDWARE_NOTES.md). The factory presets and where the ideas came from are in [docs/PRESETS.md](docs/PRESETS.md).
 
@@ -13,6 +13,24 @@ The program is free software under the GNU Affero General Public License v3. The
 ![Init](docs/screenshots/panel-init.png)
 
 ![Beef Parallel](docs/screenshots/panel-beef.png)
+
+## Downloads / Testing
+
+macOS universal and Windows x64 builds are on the
+[latest release](https://github.com/donrelyea/modbank/releases/latest).
+The files are public. A GitHub account is not required to download them.
+
+- **macOS.** Unzip `ModBank-macOS-universal.zip`. Copy `ModBank.vst3` to
+  `~/Library/Audio/Plug-Ins/VST3/` and rescan. The Audio Unit and the
+  standalone app are in the same zip. Reason install steps are below.
+- **Windows.** Unzip `ModBank-Windows-x64.zip`. Copy `ModBank.vst3` to
+  `C:\Program Files\Common Files\VST3\` and rescan the DAW.
+  `INSTALL-WINDOWS.txt` in the zip says the same thing. The standalone,
+  when the build includes it, is `ModBank.exe`.
+
+A macOS zip is signed and notarized when the signing secrets are set.
+An unsigned download still needs the quarantine command under
+[Unsigned builds](#unsigned-builds).
 
 ## Install in Reason
 
@@ -145,11 +163,21 @@ cmake -S . -B build -G Ninja \
 cmake --build build --parallel
 ```
 
-Products land under `build/ModBank_artefacts/Release/`:
+macOS products land under `build/ModBank_artefacts/Release/`:
 
 - `VST3/ModBank.vst3`
 - `AU/ModBank.component`
 - `Standalone/ModBank.app`
+
+Windows x64 (Visual Studio, Release):
+
+```bat
+cmake -S . -B build -A x64
+cmake --build build --config Release --parallel
+ctest --test-dir build -C Release --output-on-failure
+```
+
+`ModBank.vst3` and `ModBank.exe` land under `build/ModBank_artefacts/Release/`.
 
 ## Tests
 
@@ -175,19 +203,31 @@ with the limiter on.
 the universal VST3, AU, and standalone app, runs the unit tests, renders the
 audition demos, runs [pluginval](https://github.com/Tracktion/pluginval) 1.0.4
 at strictness 5 (GUI fuzzing skipped), and uploads `ModBank-macOS-universal.zip`.
+That zip contains the plugin bundles, `demos/`, and this README.
 
-Download it from the workflow run's **Artifacts** section. The zip contains
-the plugin bundles, `demos/`, and this README.
+`.github/workflows/windows.yml` runs on every push, pull request, and manual
+dispatch. It builds Release x64 with CMake and MSVC, runs the unit tests,
+runs pluginval 1.0.4 at strictness 5 (GUI fuzzing skipped, validated in
+process), and uploads `ModBank-Windows-x64.zip`.
 
-JUCE sources are cached between runs. The compile itself uses ccache when it
-is installed. The job is capped at 45 minutes and builds with three parallel
-jobs so a private-repo macOS minute budget is not spent on a huge fan-out.
+`.github/workflows/release.yml` runs when a `v*` tag is pushed, and on demand
+when you pass a tag. It builds both zips. The macOS zip uses the same
+sign-and-notarize step and the same secrets as `macos.yml`. Both zips are
+published on a public GitHub Release for that tag.
+
+A workflow run's **Artifacts** section has the zip from that run. Published
+builds are on the [latest release](https://github.com/donrelyea/modbank/releases/latest).
+
+JUCE sources are cached between runs. On macOS the compile uses ccache when
+it is installed. That job is capped at 45 minutes and builds with three
+parallel jobs so a private-repo macOS minute budget is not spent on a huge
+fan-out. The Windows job is capped at 60 minutes.
 
 ### Signing secrets
 
 The sign-and-notarize step runs only when all of these repository secrets
 exist. If any are missing, the artifact is unsigned and still usable after
-the `xattr` command above.
+the `xattr` command above. `release.yml` runs that same step.
 
 | Secret | What it is |
 | --- | --- |

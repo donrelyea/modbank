@@ -3,6 +3,7 @@
 #include "Dsp/Engine.h"
 #include "Dsp/Params.h"
 
+#include <atomic>
 #include <juce_audio_processors/juce_audio_processors.h>
 
 namespace mb

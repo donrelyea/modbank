@@ -1,0 +1,97 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to publish, for example v1.0.0"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  macos:
+    uses: ./.github/workflows/macos.yml
+    secrets: inherit
+
+  windows:
+    uses: ./.github/workflows/windows.yml
+
+  publish:
+    needs: [macos, windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Download macOS zip
+        uses: actions/download-artifact@v4
+        with:
+          name: ModBank-macOS-universal
+          path: dist/macos
+
+      - name: Download Windows zip
+        uses: actions/download-artifact@v4
+        with:
+          name: ModBank-Windows-x64
+          path: dist/windows
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9A-Za-z._+-]+$ ]]; then
+            echo "Tag must start with v and contain only letters, numbers, dot, underscore, plus, or hyphen."
+            exit 1
+          fi
+
+          MAC="dist/macos/ModBank-macOS-universal.zip"
+          WIN="dist/windows/ModBank-Windows-x64.zip"
+          test -f "$MAC"
+          test -f "$WIN"
+
+          NOTES="$(mktemp)"
+          cat > "$NOTES" <<'EOF'
+          ModBank __TAG__
+
+          Dual multimode filter effect for testing. Not affiliated with, endorsed by, or sponsored by Sherman or Herman Gillis.
+
+          The zip files on this release are public. A GitHub account is not required to download them.
+
+          ## macOS (universal)
+
+          1. Download `ModBank-macOS-universal.zip` and unzip it.
+          2. Copy `ModBank.vst3` to `~/Library/Audio/Plug-Ins/VST3/` (or `/Library/Audio/Plug-Ins/VST3/`).
+          3. The Audio Unit is `ModBank.component` (`~/Library/Audio/Plug-Ins/Components/`). The standalone app is `ModBank.app`.
+          4. Quit and relaunch the DAW so it rescans plugins.
+          5. An unsigned build is quarantined by macOS. Clear it with `xattr -dr com.apple.quarantine` on each bundle you copied. A stapled Developer ID build does not need that.
+
+          ## Windows (x64)
+
+          1. Download `ModBank-Windows-x64.zip` and unzip it.
+          2. Copy the `ModBank.vst3` folder to `C:\Program Files\Common Files\VST3\`.
+          3. Rescan plugins in the DAW.
+          4. The standalone, if the zip includes it, is `ModBank.exe`. `INSTALL-WINDOWS.txt` in the zip repeats these steps.
+
+          License is the GNU AGPLv3. `README.md` and `LICENSES.md` are inside each zip. Source for this tag is the repository at this tag.
+          EOF
+          sed -i "s/__TAG__/${RELEASE_TAG}/g" "$NOTES"
+
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "$MAC" "$WIN" --clobber
+            gh release edit "$RELEASE_TAG" --title "ModBank ${RELEASE_TAG}" --notes-file "$NOTES"
+          else
+            gh release create "$RELEASE_TAG" "$MAC" "$WIN" \
+              --target "${GITHUB_SHA}" \
+              --title "ModBank ${RELEASE_TAG}" \
+              --notes-file "$NOTES"
+          fi
+
+          echo "Release: https://github.com/donrelyea/modbank/releases/tag/${RELEASE_TAG}"
