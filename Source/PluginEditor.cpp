@@ -480,6 +480,7 @@ Editor::Editor (Processor& processor)
 
 Editor::~Editor()
 {
+    cancelWindowRecovery();
     stopTimer();
     tips.reset();
     delete prevBtn;
@@ -487,6 +488,79 @@ Editor::~Editor()
     delete slotA;
     delete slotB;
     delete copyBtn;
+}
+
+void Editor::parentHierarchyChanged()
+{
+    if (isShowing())
+        scheduleWindowRecovery();
+    else if (windowRecoveryArmed)
+        cancelWindowRecovery();
+}
+
+void Editor::visibilityChanged()
+{
+    if (isShowing())
+        scheduleWindowRecovery();
+    else if (windowRecoveryArmed)
+        cancelWindowRecovery();
+}
+
+void Editor::scheduleWindowRecovery()
+{
+    if (windowRecoveryArmed)
+        return;
+
+    // Reason (and other hosts) restore the saved screen position just after
+    // the editor is attached, so a single check in the constructor loses.
+    // A short series of one-shot callbacks covers that restore, then stops.
+    // Component::SafePointer is a WeakReference: if the editor closes first,
+    // the callback does not touch it. The generation drops callbacks from a
+    // previous show, so a later drag is not pulled back.
+    windowRecoveryArmed = true;
+    windowRecoveryYield = false;
+    windowRecoveryMemory = {};
+    const int generation = ++windowRecoveryGeneration;
+    juce::Component::SafePointer<Editor> safe (this);
+    static constexpr int delaysMs[] = { 0, 100, 300, 700, 1400 };
+    for (int delay : delaysMs)
+    {
+        juce::Timer::callAfterDelay (delay, [safe, generation]
+        {
+            if (safe == nullptr || safe->windowRecoveryGeneration != generation)
+                return;
+            safe->recoverWindow();
+        });
+    }
+}
+
+void Editor::cancelWindowRecovery()
+{
+    windowRecoveryArmed = false;
+    ++windowRecoveryGeneration;
+}
+
+void Editor::recoverWindow()
+{
+    if (! isShowing() || getPeer() == nullptr || windowRecoveryYield)
+        return;
+
+    // A press means the user has the window. Stop correcting for this open,
+    // including the checks still queued from scheduleWindowRecovery.
+    if (juce::ModifierKeys::getCurrentModifiers().isAnyMouseButtonDown())
+    {
+        windowRecoveryYield = true;
+        return;
+    }
+
+    windowRecoveryMemory = recoverEditorWindow (*this,
+                                                constrainer.getMinimumWidth(),
+                                                constrainer.getMinimumHeight(),
+                                                constrainer.getMaximumWidth(),
+                                                constrainer.getMaximumHeight(),
+                                                designW,
+                                                designH,
+                                                windowRecoveryMemory);
 }
 
 void Editor::stepProgram (int direction)

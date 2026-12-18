@@ -2,6 +2,7 @@
 #include "Dsp/Oversampler.h"
 #include "Dsp/Presets.h"
 #include "Dsp/Spec.h"
+#include "WindowFit.h"
 
 #include <algorithm>
 #include <cmath>
@@ -528,6 +529,135 @@ void testPresetsFinite()
     }
 }
 
+mb::WindowFitRequest pluginWindow (int x, int y, int contentW = 1280, int contentH = 640, int title = 28)
+{
+    mb::WindowFitRequest request;
+    request.window = { x, y, contentW, contentH + title };
+    request.content = { x, y + title, contentW, contentH };
+    request.titleBar = title;
+    request.minContentW = 640;
+    request.minContentH = 320;
+    request.maxContentW = 2560;
+    request.maxContentH = 1280;
+    request.aspectW = 1280;
+    request.aspectH = 640;
+    request.margin = 8;
+    request.minGrabW = 120;
+    request.minGrabH = 8;
+    return request;
+}
+
+bool sameRect (mb::ScreenRect a, mb::ScreenRect b)
+{
+    return a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h;
+}
+
+bool inside (mb::ScreenRect outer, mb::ScreenRect inner)
+{
+    return inner.x >= outer.x && inner.y >= outer.y
+        && inner.right() <= outer.right() && inner.bottom() <= outer.bottom();
+}
+
+void testWindowPlacement()
+{
+    CHECK (mb::chromeBelongsToPluginWindow (0, 28, 0, 0, 1280, 640));
+    CHECK (mb::chromeBelongsToPluginWindow (8, 32, 8, 8, 1280, 640));
+    CHECK (! mb::chromeBelongsToPluginWindow (400, 80, 400, 80, 1280, 640));
+    CHECK (! mb::chromeBelongsToPluginWindow (-20, 28, 0, 0, 1280, 640));
+    CHECK (! mb::chromeBelongsToPluginWindow (0, 28, 0, 0, 0, 640));
+
+    const mb::DisplayArea laptop { { 0, 0, 1920, 1080 }, { 0, 25, 1920, 1000 }, true };
+    auto onScreen = pluginWindow (160, 80);
+    auto stayed = mb::fitWindowToDisplays (onScreen, &laptop, 1);
+    CHECK (! stayed.changed);
+    CHECK (sameRect (stayed.window, onScreen.window));
+    CHECK (sameRect (stayed.content, onScreen.content));
+
+    // Saved on a display that is no longer connected.
+    auto lost = pluginWindow (8000, 100);
+    auto broughtBack = mb::fitWindowToDisplays (lost, &laptop, 1);
+    CHECK (broughtBack.changed);
+    CHECK (inside (laptop.work, broughtBack.window));
+    CHECK (broughtBack.content.w == 1280);
+    CHECK (broughtBack.content.h == 640);
+    CHECK (broughtBack.window.x == 320);
+    CHECK (broughtBack.window.y == 191);
+
+    // A few pixels of the title bar are not enough to drag the window back.
+    auto sliver = pluginWindow (-1240, 80);
+    auto recovered = mb::fitWindowToDisplays (sliver, &laptop, 1);
+    CHECK (recovered.changed);
+    CHECK (recovered.window.x == 8);
+    CHECK (recovered.window.y == 80);
+    CHECK (recovered.content.w == 1280);
+
+    // Most of the window is off the right edge, but the title can still be grabbed.
+    auto grabbable = pluginWindow (-1080, 80);
+    auto leftAlone = mb::fitWindowToDisplays (grabbable, &laptop, 1);
+    CHECK (! leftAlone.changed);
+    CHECK (leftAlone.window.x == -1080);
+
+    // Title bar is up under the menu bar. The body is on screen.
+    auto underBar = pluginWindow (100, 0);
+    auto lowered = mb::fitWindowToDisplays (underBar, &laptop, 1);
+    CHECK (lowered.changed);
+    CHECK (lowered.window.y >= laptop.work.y);
+    CHECK (lowered.content.w == 1280);
+
+    // Title is reachable and the size fits, even though the bottom hangs off.
+    auto low = pluginWindow (100, 700);
+    auto notNudged = mb::fitWindowToDisplays (low, &laptop, 1);
+    CHECK (! notNudged.changed);
+
+    const mb::DisplayArea small { { 0, 0, 1024, 768 }, { 0, 40, 1024, 700 }, true };
+    auto tooWide = pluginWindow (20, 40);
+    auto shrunk = mb::fitWindowToDisplays (tooWide, &small, 1);
+    CHECK (shrunk.changed);
+    CHECK (shrunk.content.w == 1008);
+    CHECK (shrunk.content.h == 504);
+    CHECK (shrunk.content.w == shrunk.content.h * 2);
+    CHECK (shrunk.window.x == 8);
+    CHECK (shrunk.window.y == 48);
+    CHECK (inside (small.work, shrunk.window));
+
+    const mb::DisplayArea tiny { { 0, 0, 400, 300 }, { 0, 0, 400, 300 }, true };
+    auto minSize = pluginWindow (1000, 1000);
+    auto pinned = mb::fitWindowToDisplays (minSize, &tiny, 1);
+    CHECK (pinned.changed);
+    CHECK (pinned.content.w == 640);
+    CHECK (pinned.content.h == 320);
+    CHECK (pinned.window.x == 8);
+    CHECK (pinned.window.y == 8);
+
+    // A window that really is on a connected secondary display stays there,
+    // including when the primary is too small for the default size.
+    const mb::DisplayArea displays[] = {
+        { { 0, 0, 1440, 900 }, { 0, 25, 1440, 840 }, true },
+        { { 1440, 0, 2560, 1440 }, { 1440, 0, 2560, 1400 }, false },
+    };
+    auto secondary = pluginWindow (2000, 100);
+    auto kept = mb::fitWindowToDisplays (secondary, displays, 2);
+    CHECK (! kept.changed);
+    CHECK (kept.window.x == 2000);
+    CHECK (kept.content.w == 1280);
+
+    auto pastSecondary = pluginWindow (5000, 80);
+    auto nearest = mb::fitWindowToDisplays (pastSecondary, displays, 2);
+    CHECK (nearest.changed);
+    CHECK (nearest.window.x >= displays[1].work.x);
+    CHECK (inside (displays[1].work, nearest.window));
+
+    const mb::DisplayArea left { { -2560, 0, 2560, 1440 }, { -2560, 25, 2560, 1380 }, true };
+    auto onLeft = pluginWindow (-2000, 100, 800, 400);
+    auto stillLeft = mb::fitWindowToDisplays (onLeft, &left, 1);
+    CHECK (! stillLeft.changed);
+    CHECK (stillLeft.window.x == -2000);
+
+    auto nowhere = pluginWindow (100, 100);
+    auto unchanged = mb::fitWindowToDisplays (nowhere, nullptr, 0);
+    CHECK (! unchanged.changed);
+}
+
 void testSampleAccurateNote()
 {
     auto p = openFilter();
@@ -573,6 +703,7 @@ int main()
     testSampleAccurateNote();
     testFuzz();
     testPresetsFinite();
+    testWindowPlacement();
     if (fails != 0)
         std::cerr << fails << " checks failed\n";
     else

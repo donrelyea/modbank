@@ -1,6 +1,7 @@
 #pragma once
 
 #include "PluginProcessor.h"
+#include "WindowPlacement.h"
 
 #include <memory>
 #include <vector>
@@ -16,11 +17,16 @@ public:
 
     void paint (juce::Graphics&) override;
     void resized() override;
+    void parentHierarchyChanged() override;
+    void visibilityChanged() override;
 
 private:
     void timerCallback() override;
     void stepProgram (int direction);
     void jumpCategory (const juce::String& category);
+    void scheduleWindowRecovery();
+    void cancelWindowRecovery();
+    void recoverWindow();
 
     struct PanelControl;
     struct MetalButton;
@@ -40,6 +46,10 @@ private:
     float scale = 1.f;
     int shownProgram = -1;
     bool updatingCategory = false;
+    int windowRecoveryGeneration = 0;
+    bool windowRecoveryArmed = false;
+    bool windowRecoveryYield = false;
+    WindowRecoveryMemory windowRecoveryMemory;
 
     static constexpr int designW = 1280;
     static constexpr int designH = 640;
