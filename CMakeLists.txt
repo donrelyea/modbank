@@ -70,9 +70,20 @@ if(MODBANK_BUILD_PLUGIN)
         AU_MAIN_TYPE kAudioUnitType_Effect
         NEEDS_WEB_BROWSER FALSE)
 
-    target_sources(ModBank PRIVATE
+    set(MODBANK_UI_SOURCES
         Source/PluginProcessor.cpp
-        Source/PluginEditor.cpp)
+        Source/PluginEditor.cpp
+        Source/WindowPlacement.cpp)
+    if(APPLE)
+        enable_language(OBJCXX)
+        list(APPEND MODBANK_UI_SOURCES Source/WindowPlacement_mac.mm)
+    elseif(WIN32)
+        list(APPEND MODBANK_UI_SOURCES Source/WindowPlacement_windows.cpp)
+    else()
+        list(APPEND MODBANK_UI_SOURCES Source/WindowPlacement_linux.cpp)
+    endif()
+
+    target_sources(ModBank PRIVATE ${MODBANK_UI_SOURCES})
 
     target_compile_definitions(ModBank PUBLIC
         JUCE_WEB_BROWSER=0
@@ -93,8 +104,7 @@ if(MODBANK_BUILD_PLUGIN)
 
     add_executable(ModBankShot
         Source/ShotMain.cpp
-        Source/PluginProcessor.cpp
-        Source/PluginEditor.cpp)
+        ${MODBANK_UI_SOURCES})
     target_compile_definitions(ModBankShot PRIVATE
         JUCE_WEB_BROWSER=0
         JUCE_USE_CURL=0
